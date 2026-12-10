@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="data:," />
+  <title>Mattermost Deep-Dive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      color-scheme:light dark;
+      --bg:#f3f6f8;--paper:#ffffff;--paper2:#eaf0f4;--text:#111c24;--muted:#52636f;--line:#cbd6dc;
+      --ink:#0c2233;--blue:#005a8d;--blue2:#dbeef8;--red:#d63b32;--red2:#ffe9e6;--green:#15734c;--green2:#def4e9;
+      --amber:#8a5a00;--amber2:#fff0c7;--shadow:0 18px 48px rgba(17,39,56,.10);--radius:18px;
+    }
+    @media(prefers-color-scheme:dark){:root{
+      --bg:#08141d;--paper:#0e202c;--paper2:#142b39;--text:#edf5f8;--muted:#a7bbc6;--line:#294554;
+      --ink:#f4f9fb;--blue:#65c7f2;--blue2:#14394a;--red:#ff7069;--red2:#43201f;--green:#69d3a5;--green2:#163d31;
+      --amber:#f0bd55;--amber2:#3f3219;--shadow:0 18px 48px rgba(0,0,0,.32);
+    }}
+    *{box-sizing:border-box} html{scroll-behavior:smooth} body{margin:0;background:var(--bg);color:var(--text);font-family:"IBM Plex Sans",sans-serif;line-height:1.55}
+    a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px} a:hover{text-decoration-thickness:2px}
+    button,input,select{font:inherit} button{cursor:pointer}
+    .topline{height:5px;background:linear-gradient(90deg,var(--red) 0 17%,var(--blue) 17% 100%)}
+    .hero{position:relative;overflow:hidden;background:var(--ink);color:#fff;padding:clamp(42px,7vw,88px) max(22px,calc((100vw - 1240px)/2));border-bottom:1px solid var(--line)}
+    @media(prefers-color-scheme:dark){.hero{background:#061b28}}
+    .hero:after{content:"";position:absolute;right:-100px;top:-210px;width:520px;height:520px;border:95px solid rgba(255,255,255,.055);border-radius:50%}
+    .eyebrow{font-family:"IBM Plex Mono",monospace;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:#9cd8f0;margin:0 0 14px}
+    .hero h1{font-size:clamp(2.3rem,6vw,5.4rem);line-height:.97;letter-spacing:-.055em;max-width:900px;margin:0 0 22px;font-weight:700}
+    .hero .dek{max-width:790px;font-size:clamp(1.05rem,2vw,1.3rem);color:#d7e9f2;margin:0}
+    .hero-meta{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:32px;font-family:"IBM Plex Mono",monospace;font-size:.78rem;color:#acc6d3}
+    .hero-meta span{display:flex;align-items:center;gap:8px}.dot{width:7px;height:7px;border-radius:50%;background:#6fdbac}
+    .verdict-strip{max-width:1240px;margin:-24px auto 0;position:relative;z-index:2;padding:0 22px}
+    .verdict{display:grid;grid-template-columns:170px 1fr;box-shadow:var(--shadow);background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+    .verdict-grade{background:var(--red);color:white;padding:26px;text-align:center;display:grid;place-content:center}.verdict-grade strong{font-size:3rem;line-height:1}.verdict-grade span{font:500 .75rem "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.08em;margin-top:8px}
+    .verdict-copy{padding:25px 30px}.verdict-copy h2{font-size:1.2rem;margin:0 0 7px}.verdict-copy p{margin:0;color:var(--muted)}
+    .layout{max-width:1240px;margin:42px auto 90px;padding:0 22px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:42px}
+    .rail{position:sticky;top:18px;align-self:start}.rail-label{font:500 .72rem "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px}.rail nav{border-left:1px solid var(--line)}
+    .rail a{display:block;padding:7px 0 7px 16px;color:var(--muted);font-size:.88rem;text-decoration:none;border-left:3px solid transparent;margin-left:-2px}.rail a:hover,.rail a.active{color:var(--text);border-left-color:var(--red);font-weight:600}
+    .rail-card{margin-top:24px;padding:16px;background:var(--paper2);border-radius:12px;font-size:.79rem;color:var(--muted)}.rail-card strong{color:var(--text);display:block;margin-bottom:5px}
+    .content{min-width:0}.chapter{scroll-margin-top:24px;margin-bottom:68px}.chapter-head{display:flex;gap:18px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:24px}.chapter-num{font:500 .8rem "IBM Plex Mono",monospace;color:var(--red)}.chapter h2{font-size:clamp(1.65rem,3vw,2.45rem);letter-spacing:-.035em;line-height:1.08;margin:0}.chapter h3{font-size:1.16rem;margin:30px 0 12px}.chapter p{margin:0 0 16px}.lead{font-size:1.14rem;color:var(--muted);max-width:820px}.src{font:500 .68rem "IBM Plex Mono",monospace;white-space:nowrap;text-transform:uppercase}.src a{text-decoration:none;background:var(--blue2);color:var(--blue);padding:2px 5px;border-radius:4px}
+    .fact-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:24px 0}.fact{background:var(--paper);padding:20px}.fact b{font-size:1.75rem;line-height:1;display:block;letter-spacing:-.04em}.fact span{display:block;color:var(--muted);font-size:.82rem;margin-top:7px}
+    .signal-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:24px 0}.signal{padding:22px;border-radius:14px}.signal.good{background:var(--green2)}.signal.bad{background:var(--red2)}.signal h3{margin:0 0 12px}.signal ul,.dense-list{margin:0;padding:0;list-style:none}.signal li,.dense-list li{padding:9px 0 9px 18px;position:relative;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent)}.signal li:first-child,.dense-list li:first-child{border-top:0}.signal li:before,.dense-list li:before{content:"";position:absolute;left:1px;top:18px;width:7px;height:7px;border-radius:50%;background:var(--blue)}
+    .callout{padding:22px 24px;background:var(--amber2);border-radius:0 14px 14px 0;border-left:5px solid var(--amber);margin:24px 0}.callout strong{display:block;margin-bottom:6px}.callout p:last-child{margin-bottom:0}
+    .plan-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.plan{background:var(--paper);border:1px solid var(--line);padding:22px;border-radius:14px;position:relative}.plan.recommended{border-top:5px solid var(--green)}.plan .tag{font:500 .68rem "IBM Plex Mono",monospace;color:var(--green);text-transform:uppercase;letter-spacing:.06em}.plan h3{margin:7px 0 5px;font-size:1.35rem}.plan .price{color:var(--muted);min-height:47px}.plan ul{padding-left:20px;margin:14px 0 0}.plan li{margin:7px 0}.limit{font:500 .78rem "IBM Plex Mono",monospace;background:var(--paper2);padding:8px 10px;border-radius:7px;margin-top:16px}
+    .calc{background:var(--ink);color:white;border-radius:16px;padding:26px;margin:28px 0}.calc h3{margin:0 0 4px}.calc .calc-sub{color:#bfd0d8;font-size:.88rem}.calc-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:28px;margin-top:20px;align-items:end}.calc label{display:block;font:500 .76rem "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;color:#bdd0da}.calc input[type=range]{width:100%;accent-color:var(--red)}.range-row{display:flex;justify-content:space-between;align-items:center}.member-count{font-size:2.4rem;font-weight:700;letter-spacing:-.04em}.calc-output{border-left:1px solid #3a5462;padding-left:28px}.calc-output b{display:block;font-size:1.8rem;line-height:1.05}.calc-output span{display:block;color:#bdd0da;font-size:.82rem;margin-top:8px}.calc-note{font-size:.74rem;color:#9db4c0;margin-top:18px}
+    .feature-band{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.feature{background:var(--paper);border:1px solid var(--line);padding:18px 20px;border-radius:12px}.feature h3{margin:0 0 7px;font-size:1rem}.feature p{margin:0;color:var(--muted);font-size:.9rem}
+    .timeline{position:relative;margin:26px 0}.timeline:before{content:"";position:absolute;left:77px;top:7px;bottom:7px;width:1px;background:var(--line)}.event{display:grid;grid-template-columns:60px 1fr;gap:36px;margin:0 0 22px}.year{font:600 .85rem "IBM Plex Mono",monospace;color:var(--red);text-align:right}.event-copy{position:relative}.event-copy:before{content:"";position:absolute;left:-25px;top:7px;width:9px;height:9px;background:var(--paper);border:2px solid var(--blue);border-radius:50%}.event-copy b{display:block}.event-copy p{margin:4px 0 0;color:var(--muted);font-size:.9rem}
+    .compare{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:22px}.compare-row{display:grid;grid-template-columns:1.2fr repeat(5,1fr);background:var(--paper);border-top:1px solid var(--line)}.compare-row:first-child{border-top:0}.compare-row>div{padding:14px 12px;border-left:1px solid var(--line);font-size:.83rem}.compare-row>div:first-child{border-left:0}.compare-head{background:var(--ink);color:#fff;font:500 .7rem "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.04em}.product{font-weight:700}.win{color:var(--green);font-weight:600}.warn{color:var(--amber);font-weight:600}.lose{color:var(--red);font-weight:600}
+    .fit-table{border:1px solid var(--line);border-radius:14px;overflow:hidden}.fit-row{display:grid;grid-template-columns:1fr 2.2fr;border-top:1px solid var(--line)}.fit-row:first-child{border-top:0}.fit-row>*{padding:14px 16px}.fit-row strong{background:var(--paper2)}
+    .stack{counter-reset:steps;margin:24px 0}.stack-step{position:relative;padding:18px 20px 18px 66px;background:var(--paper);border:1px solid var(--line);border-top:0}.stack-step:first-child{border-top:1px solid var(--line);border-radius:14px 14px 0 0}.stack-step:last-child{border-radius:0 0 14px 14px}.stack-step:before{counter-increment:steps;content:counter(steps);position:absolute;left:20px;top:19px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--blue);color:white;font:600 .75rem "IBM Plex Mono",monospace}.stack-step b{display:block}.stack-step p{margin:4px 0 0;color:var(--muted);font-size:.9rem}
+    .questions{display:grid;gap:9px}.question{background:var(--paper2);padding:15px 18px;border-radius:10px;display:flex;gap:12px;align-items:flex-start}.question span{font:600 .74rem "IBM Plex Mono",monospace;color:var(--amber)}
+    .source-list{display:grid;grid-template-columns:1fr 1fr;gap:10px}.source-item{padding:14px 16px;background:var(--paper);border:1px solid var(--line);border-radius:10px;font-size:.86rem}.source-item a{display:block;font-weight:600}.source-item span{color:var(--muted);font-size:.77rem}
+    .stamp{font:400 .74rem "IBM Plex Mono",monospace;color:var(--muted);padding-top:26px;border-top:1px solid var(--line)}
+    .mobile-jump{display:none;position:sticky;top:0;z-index:9;padding:10px 18px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}.mobile-jump select{width:100%;padding:10px 12px;border:1px solid var(--line);background:var(--paper);color:var(--text);border-radius:8px}
+    @media(max-width:900px){
+      .layout{grid-template-columns:1fr;margin-top:26px}.rail{display:none}.mobile-jump{display:block}.fact-grid{grid-template-columns:1fr 1fr}.plan-grid{grid-template-columns:1fr}.calc-grid{grid-template-columns:1fr}.calc-output{border-left:0;border-top:1px solid #3a5462;padding:20px 0 0}.feature-band{grid-template-columns:1fr}.compare-head{display:none}.compare-row{display:grid;grid-template-columns:1fr 1fr;padding:8px 0}.compare-row>div{border-left:0;padding:8px 14px}.compare-row>div:before{content:attr(data-label);display:block;font:500 .62rem "IBM Plex Mono",monospace;text-transform:uppercase;color:var(--muted);margin-bottom:2px}.compare-row .product{grid-column:1/-1;font-size:1.03rem;border-bottom:1px solid var(--line);padding-bottom:10px}.source-list{grid-template-columns:1fr}
+    }
+    @media(max-width:620px){
+      .hero{padding:44px 20px 55px}.hero h1{font-size:2.75rem}.verdict-strip{padding:0 14px}.verdict{grid-template-columns:1fr}.verdict-grade{padding:17px;display:flex;gap:12px;align-items:center}.verdict-grade strong{font-size:2rem}.verdict-grade span{margin:0}.verdict-copy{padding:20px}.layout{padding:0 16px}.fact-grid{grid-template-columns:1fr}.signal-grid{grid-template-columns:1fr}.fit-row{grid-template-columns:1fr}.fit-row strong{padding-bottom:7px}.fit-row span{padding-top:7px}.timeline:before{left:55px}.event{grid-template-columns:43px 1fr;gap:26px}.event-copy:before{left:-18px}.compare-row{grid-template-columns:1fr}.compare-row .product{grid-column:1}.source-item{overflow-wrap:anywhere}.chapter{margin-bottom:52px}
+    }
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+    .sm-auth{max-width:1240px;margin:0 auto;padding:16px 22px 0;position:relative;z-index:3}
+    .sm-auth [hidden]{display:none!important}
+    .sm-buttons{display:flex;gap:10px;justify-content:flex-end}
+    .sm-open-btn{flex:0 1 200px;background:transparent;border:1.5px solid color-mix(in srgb,var(--text) 55%,transparent);border-radius:12px;padding:14px 20px;font-size:1rem;font-weight:700;color:var(--text);transition:background .15s ease}
+    .sm-open-btn:hover{background:var(--paper2)}
+    .sm-panel{max-width:480px;margin-left:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:26px;position:relative}
+    .sm-close{position:absolute;right:14px;top:14px;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--paper);color:var(--muted);font-size:1.25rem;line-height:1}
+    .sm-close:hover{background:var(--paper2);color:var(--text)}
+    .sm-eyebrow{font:500 .72rem "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--blue);margin:0 0 6px}
+    .sm-panel h2{font-size:1.55rem;letter-spacing:-.03em;line-height:1.12;margin:0}
+    .sm-sub{color:var(--muted);font-size:.92rem;margin:8px 0 0;max-width:340px}
+    .sm-form{margin-top:20px;display:grid;gap:16px}
+    .sm-field label{display:block;font-size:.85rem;font-weight:600;margin-bottom:6px}
+    .sm-field label span{font-weight:500;color:var(--muted)}
+    .sm-input-wrap{position:relative}
+    .sm-input-wrap input{width:100%;padding:12px 64px 12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--text)}
+    .sm-input-wrap input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px var(--blue2)}
+    .sm-show{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:36px;padding:4px 10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:.82rem;font-weight:600}
+    .sm-show:hover{background:var(--paper2);color:var(--text)}
+    .sm-gate{border:1px solid var(--line);background:var(--paper2);border-radius:12px;padding:14px 16px;margin:0}
+    .sm-check{display:flex;align-items:flex-start;gap:12px}
+    .sm-check+.sm-check{margin-top:12px}
+    .sm-check input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--blue);cursor:pointer}
+    .sm-check label,.sm-check .sm-terms-line{font-size:.9rem;font-weight:600;line-height:1.4;cursor:pointer}
+    .sm-terms-btn{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--blue);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+    .sm-terms{margin-top:12px;max-height:176px;overflow-y:auto;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:12px 14px;font-size:.83rem;color:var(--muted)}
+    .sm-terms p{font-weight:700;color:var(--text);margin:0 0 6px}
+    .sm-terms ul{margin:0;padding-left:18px}.sm-terms li{margin:5px 0}
+    .sm-status{margin:12px 0 0;font-size:.8rem;font-weight:700;color:var(--muted)}
+    .sm-status.unlocked{color:var(--green)}
+    .sm-error{border:1px solid var(--red);background:var(--red2);color:var(--red);border-radius:10px;padding:12px 14px;font-size:.88rem;font-weight:500;margin:0}
+    .sm-actions{display:flex;gap:10px}
+    .sm-submit{flex:1;border:0;border-radius:12px;padding:15px 18px;font-size:1rem;font-weight:700;background:var(--blue);color:#fff;transition:background .15s ease}
+    .sm-submit:disabled{background:var(--paper2);color:var(--muted);cursor:not-allowed}
+    .sm-switch{flex:none;background:transparent;border:1.5px solid color-mix(in srgb,var(--text) 55%,transparent);border-radius:12px;padding:15px 20px;font-size:1rem;font-weight:700;color:var(--text)}
+    .sm-switch:hover{background:var(--paper2)}
+    .sm-helper{margin:0;text-align:center;font-size:.83rem;color:var(--muted)}
+    .sm-signedin{max-width:480px;margin-left:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:26px;text-align:center}
+    .sm-badge{display:inline-block;background:var(--green2);color:var(--green);font-size:.78rem;font-weight:700;padding:4px 12px;border-radius:999px}
+    .sm-signedin h2{font-size:1.25rem;margin:12px 0 4px;overflow-wrap:anywhere}
+    .sm-signedin p{color:var(--muted);font-size:.88rem;margin:0}
+    .sm-logout{margin-top:18px;width:100%;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:13px 18px;font-size:.95rem;font-weight:700;color:var(--text)}
+    .sm-logout:hover{background:var(--paper2)}
+    @media(max-width:620px){.sm-auth{padding:14px 16px 0}.sm-open-btn{flex:1}.sm-panel,.sm-signedin{max-width:none;margin-left:0}}
+    @media print{.rail,.mobile-jump,.sm-auth{display:none}.layout{display:block;max-width:none}.hero{padding:35px;color:#000;background:#fff}.hero .dek,.hero-meta,.eyebrow{color:#333}.chapter{break-inside:avoid}.verdict-strip{margin:0}.calc{background:#fff;color:#000;border:1px solid #777}.calc-output span,.calc .calc-sub,.calc-note,.calc label{color:#333}}
+  </style>
+</head>
+<body>
+<div class="topline"></div>
+<section class="sm-auth" aria-label="Super Muse login">
+  <div class="sm-buttons" id="smButtons">
+    <button type="button" class="sm-open-btn" id="smOpenLogin" aria-expanded="false">Log in</button>
+    <button type="button" class="sm-open-btn" id="smOpenSignup" aria-expanded="false">Sign up</button>
+  </div>
+  <div class="sm-panel" id="smPanel" hidden>
+    <button type="button" class="sm-close" id="smClose" aria-label="Close the form and go back to the buttons">&times;</button>
+    <p class="sm-eyebrow">Super Muse</p>
+    <h2 id="smTitle">Welcome back</h2>
+    <p class="sm-sub" id="smSub">Enter your email and password, verify you&rsquo;re 18+ and agree to the terms, and the Log in button unlocks.</p>
+    <form class="sm-form" id="smForm" novalidate>
+      <div class="sm-field">
+        <label for="smEmail">Email</label>
+        <div class="sm-input-wrap"><input id="smEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+      </div>
+      <div class="sm-field">
+        <label for="smPassword">Password <span id="smPwHint"></span></label>
+        <div class="sm-input-wrap">
+          <input id="smPassword" type="password" autocomplete="current-password" placeholder="Enter your password">
+          <button type="button" class="sm-show" id="smShowPw" aria-label="Show password">Show</button>
+        </div>
+      </div>
+      <fieldset class="sm-gate">
+        <legend style="position:absolute;left:-9999px">Age and terms verification</legend>
+        <div class="sm-check">
+          <input id="smAge" type="checkbox">
+          <label for="smAge">I confirm I am 18 years or older.</label>
+        </div>
+        <div class="sm-check">
+          <input id="smTerms" type="checkbox">
+          <span class="sm-terms-line"><label for="smTerms">I agree to the</label> <button type="button" class="sm-terms-btn" id="smTermsBtn" aria-expanded="false">Terms &amp; Conditions</button></span>
+        </div>
+        <div class="sm-terms" id="smTermsBox" hidden>
+          <p>Terms &amp; Conditions</p>
+          <ul>
+            <li>You must be 18 years or older to create an account or log in.</li>
+            <li>One account per person. Keep your password private &mdash; you are responsible for activity on your account.</li>
+            <li>Your profile is yours alone: only your own login can view or change it.</li>
+            <li>Do not use this login to access anyone else&rsquo;s account or data.</li>
+            <li>These terms can change; continuing to log in means you accept the current version.</li>
+          </ul>
+        </div>
+        <p class="sm-status" id="smStatus" aria-live="polite">Check both boxes to unlock the Log in button.</p>
+      </fieldset>
+      <p class="sm-error" id="smError" role="alert" hidden></p>
+      <div class="sm-actions">
+        <button type="submit" class="sm-submit" id="smSubmit" disabled>Log in</button>
+        <button type="button" class="sm-switch" id="smSwitch">Sign up</button>
+      </div>
+      <p class="sm-helper" id="smHelper">No account yet? Tap Sign up to open the sign up form.</p>
+    </form>
+  </div>
+  <div class="sm-signedin" id="smSignedIn" hidden>
+    <span class="sm-badge">Signed in</span>
+    <h2 id="smSignedEmail"></h2>
+    <p>You are signed in to Super Muse.</p>
+    <button type="button" class="sm-logout" id="smLogout">Log out</button>
+  </div>
+</section>
+<header class="hero">
+  <p class="eyebrow">Definitive briefing · research snapshot</p>
+  <h1>Is Mattermost the right home for your community?</h1>
+  <p class="dek">A source-grounded examination of the product, free editions, self-hosting economics, security posture, mobile pain points, 2025–2026 licensing shift, and the real work behind a paid community.</p>
+  <div class="hero-meta">
+    <span><i class="dot"></i>Researched October 8, 2026</span>
+    <span>10 chapters</span>
+    <span>25+ cited sources</span>
+    <span>Current pricing: sales-gated</span>
+  </div>
+</header>
+<section class="verdict-strip" aria-label="Executive verdict">
+  <div class="verdict">
+    <div class="verdict-grade"><strong>C+</strong><span>for paid communities</span></div>
+    <div class="verdict-copy"><h2>Technically capable. Economically awkward.</h2><p>Mattermost is excellent when sovereignty, air-gapping, or regulated operations dominate the decision. For a small paid community, the payment gate and AI moderation are both DIY, and mobile notifications are a recurring complaint. Current Professional pricing is not publicly listed; contact Mattermost for a quote. A separate G2 estimate of ~$10/user/month may be stale, but it illustrates the potential licensing cliff. <span class="src"><a href="https://mattermost.com/pricing/" target="_blank" rel="noopener">Official pricing</a></span> <span class="src"><a href="https://www.g2.com/products/mattermost/pricing" target="_blank" rel="noopener">G2 estimate</a></span></p></div>
+  </div>
+</section>
+<div class="mobile-jump"><label><span style="position:absolute;left:-9999px">Jump to chapter</span><select id="jumpSelect"><option value="">Jump to a chapter…</option><option value="verdict">Verdict</option><option value="identity">Company & history</option><option value="product">Product</option><option value="pricing">Editions & pricing</option><option value="hosting">Self-hosting</option><option value="comparison">Comparison</option><option value="community">Paid community</option><option value="security">Security</option><option value="business">Business & news</option><option value="questions">Open questions</option><option value="sources">Sources</option></select></label></div>
+<div class="layout">
+  <aside class="rail">
+    <p class="rail-label">Contents</p>
+    <nav aria-label="Chapters">
+      <a href="#verdict">01 · Verdict</a><a href="#identity">02 · Company & history</a><a href="#product">03 · Product</a><a href="#pricing">04 · Editions & pricing</a><a href="#hosting">05 · Self-hosting</a><a href="#comparison">06 · Comparison</a><a href="#community">07 · Paid community</a><a href="#security">08 · Security</a><a href="#business">09 · Business & news</a><a href="#questions">10 · Open questions</a><a href="#sources">Sources</a>
+    </nav>
+    <div class="rail-card"><strong>Evidence key</strong>“Verified live” means the official page was observed during research. “Indexed” means the fact came from fetched page text. Third-party prices and company estimates remain attributed and caveated.</div>
+  </aside>
+  <main class="content">
+    <section class="chapter" id="verdict">
+      <div class="chapter-head"><span class="chapter-num">01</span><h2>The answer in 90 seconds</h2></div>
+      <p class="lead">Mattermost is a self-hostable Slack-style collaboration platform built for organizations that want control over infrastructure and data. Its strongest territory is regulated enterprise, defense, incident response, and air-gapped operations—not creator communities.</p>
+      <div class="signal-grid">
+        <article class="signal good"><h3>Why it could work</h3><ul><li>Private teams, private channels, channel-scoped guest roles, bot accounts, webhooks, slash commands, a full REST API, and SSO gating.</li><li>Two free self-hosted routes: Entry for roughly 25–50 users with rate limits; Team Edition for up to 250 activated users with fewer features. <span class="src"><a href="https://forum.mattermost.com/t/mattermost-v11-changes-in-free-offerings/25126" target="_blank" rel="noopener">Mattermost forum</a></span></li><li>Flat infrastructure can be inexpensive: report sources put a suitable VPS around $12–24/month, or about $40/month in one 50-person estimate. <span class="src"><a href="https://saascompared.com/blog/mattermost-vs-slack-vs-teams-2026" target="_blank" rel="noopener">SaaSCompared</a></span></li><li>Bring-your-own-LLM Copilot and first-class bot accounts make custom AI moderation feasible. <span class="src"><a href="https://mattermost.com/newsroom/press-releases/mattermost-adds-bring-your-own-llm-copilot/" target="_blank" rel="noopener">Mattermost</a></span></li></ul></article>
+        <article class="signal bad"><h3>Why it probably should not</h3><ul><li>No native memberships, subscriptions, Stripe, PayPal, automod, or community discovery. The payment gate and moderation bot must be built.</li><li>Official paid pricing is hidden behind sales contact. G2 and TrustRadius list Professional around $10/user/month, but that may be stale. <span class="src"><a href="https://www.g2.com/products/mattermost/pricing" target="_blank" rel="noopener">G2</a></span></li><li>Mobile push reliability is the most consistent user complaint; Calls and search also trail category leaders. <span class="src"><a href="https://justuseapp.com/en/app/1257222717/mattermost/reviews" target="_blank" rel="noopener">App reviews</a></span></li><li>No native message E2EE today. Matrix/Element is the stronger open-source choice when E2EE and federation are core.</li></ul></article>
+      </div>
+      <div class="fit-table" aria-label="Requirement fit summary">
+        <div class="fit-row"><strong>Invite-only privacy</strong><span><b class="win">Strong.</b> Private teams/channels, guests, SSO, granular access controls.</span></div>
+        <div class="fit-row"><strong>Payment gating</strong><span><b class="warn">DIY.</b> Payment webhook → automation service → Mattermost REST API.</span></div>
+        <div class="fit-row"><strong>AI moderation</strong><span><b class="warn">DIY.</b> Bot/API and BYO-LLM foundations exist; productized automod does not.</span></div>
+        <div class="fit-row"><strong>Small-scale cost</strong><span><b class="win">Potentially excellent.</b> Free edition plus modest VPS.</span></div>
+        <div class="fit-row"><strong>Large-scale cost</strong><span><b class="lose">Poor.</b> An estimated $10/user/month would make 500 paid seats roughly $5,000/month before infrastructure.</span></div>
+        <div class="fit-row"><strong>Member experience</strong><span><b class="lose">Weak link.</b> Mobile notification and sync complaints recur across reviews.</span></div>
+      </div>
+    </section>
+
+    <section class="chapter" id="identity">
+      <div class="chapter-head"><span class="chapter-num">02</span><h2>Company, scale & history</h2></div>
+      <p class="lead">The platform grew out of an internal chat system at a game studio. Mattermost, Inc. was founded in 2015 by Ian Tien, Matt Robinson, and Bjarne Hansen; some official materials use 2016, so the exact “founded” year is inconsistently stated. Headquarters are reported in Palo Alto, California.</p>
+      <div class="fact-grid">
+        <div class="fact"><b>900K+</b><span>Workspaces reported in 2022 <span class="src"><a href="https://Www.Globenewswire.Com/news-release/2022/06/15/2463185/0/en/Mattermost-Launches-New-Productivity-and-Workflow-Management-Solutions-for-Digital-Operations-Teams.html" target="_blank" rel="noopener">Source</a></span></span></div>
+        <div class="fact"><b>4,000+</b><span>Open-source contributors reported in 2022 <span class="src"><a href="https://Www.Globenewswire.Com/news-release/2022/06/15/2463185/0/en/Mattermost-Launches-New-Productivity-and-Workflow-Management-Solutions-for-Digital-Operations-Teams.html" target="_blank" rel="noopener">Source</a></span></span></div>
+        <div class="fact"><b>~$70M</b><span>Total funding after 2019; another source cites $73.5M <span class="src"><a href="https://siliconangle.com/2019/06/19/y-combinator-leads-50m-round-open-source-slack-rival-mattermost/" target="_blank" rel="noopener">Source</a></span></span></div>
+        <div class="fact"><b>~$33.1M</b><span>Estimated 2024 revenue—not company-reported <span class="src"><a href="https://getlatka.com/companies/mattermost" target="_blank" rel="noopener">Latka</a></span></span></div>
+      </div>
+      <p>Company scale is less certain than product scale. Latka estimates roughly 156 employees in December 2024, down from a reported 2022 peak near 224. The research found no new funding round after 2019 and no acquisition or leadership change through October 2026; Ian Tien remained CEO/co-founder. Those are “not found” observations, not proof that no undisclosed event occurred. <span class="src"><a href="https://getlatka.com/companies/mattermost" target="_blank" rel="noopener">Latka</a></span></p>
+      <div class="timeline">
+        <div class="event"><div class="year">2015</div><div class="event-copy"><b>Founded; open-source core begins</b><p>The company emerges from an internal tool and builds the server around an AGPLv3 core.</p></div></div>
+        <div class="event"><div class="year">2016</div><div class="event-copy"><b>GitLab distribution partnership</b><p>Team Edition begins shipping in GitLab Omnibus, a channel that lasts about nine years.</p></div></div>
+        <div class="event"><div class="year">2019</div><div class="event-copy"><b>$20M Series A, then $50M Series B</b><p>Redpoint leads the February round; Y Combinator Continuity leads the June round. <span class="src"><a href="https://siliconangle.com/2019/02/05/slack-rival-mattermost-lands-20m-grow-devops-focused-collaboration-platform/" target="_blank" rel="noopener">A</a></span> <span class="src"><a href="https://siliconangle.com/2019/06/19/y-combinator-leads-50m-round-open-source-slack-rival-mattermost/" target="_blank" rel="noopener">B</a></span></p></div></div>
+        <div class="event"><div class="year">2021</div><div class="event-copy"><b>Boards + Playbooks expansion</b><p>The product moves beyond chat toward work management and incident workflows.</p></div></div>
+        <div class="event"><div class="year">2022</div><div class="event-copy"><b>Native Calls in v7.0</b><p>Voice and screen sharing arrive via the bundled Calls plugin. <span class="src"><a href="https://sdtimes.com/api/mattermost-7-0-launched-with-custom-apps-and-integrations/" target="_blank" rel="noopener">SD Times</a></span></p></div></div>
+        <div class="event"><div class="year">2023</div><div class="event-copy"><b>Source-available plugin licensing</b><p>The core remains open; Mattermost-authored plugin enterprise functionality moves under a more restrictive source-available license.</p></div></div>
+        <div class="event"><div class="year">2024</div><div class="event-copy"><b>BYO-LLM Copilot</b><p>Multiple AI bots, summaries, and context assistance can run against externally hosted or self-hosted models. <span class="src"><a href="https://www.globenewswire.com/news-release/2024/06/06/2894433/0/en/Mattermost-self-hosted-collaboration-platform-adds-Bring-Your-Own-LLM-to-enable-AI-accelerated-workflows-with-100-data-control-for-critical-infrastructure-enterprises.html" target="_blank" rel="noopener">Launch</a></span></p></div></div>
+        <div class="event"><div class="year">2025</div><div class="event-copy"><b>Qrypt program + v11 reset</b><p>A quantum-secure E2EE development program is announced in May; v11 changes the free editions in October. <span class="src"><a href="https://politics.einnews.com/pr_news/810822605/mattermost-and-qrypt-announce-joint-development-program-for-quantum-secure-end-to-end-encryption-collaboration-platform" target="_blank" rel="noopener">Qrypt</a></span></p></div></div>
+        <div class="event"><div class="year">2026</div><div class="event-copy"><b>Defense-led expansion</b><p>Mattermost Japan KK and “Mission Operations for Microsoft” reinforce the national-security and critical-infrastructure direction. <span class="src"><a href="https://uk.advfn.com/stock-market/share-news/Mattermost-Expands-Commitment-to-Allied-Defense-of/98036286" target="_blank" rel="noopener">Release</a></span></p></div></div>
+      </div>
+    </section>
+
+    <section class="chapter" id="product">
+      <div class="chapter-head"><span class="chapter-num">03</span><h2>Product anatomy</h2></div>
+      <p class="lead">At its center, Mattermost is conventional channel-based team messaging. Around that core it layers incident workflows, Kanban work management, developer integrations, bot automation, calls, and enterprise governance.</p>
+      <div class="feature-band">
+        <article class="feature"><h3>Messaging & organization</h3><p>Public/private channels, 1:1 and group DMs, threads plus a thread inbox, markdown, hashtags, custom emoji, channel categories, custom branding, and 20 languages. File uploads default to 50 MB and can be adjusted. <span class="src"><a href="https://mattermost.com/pricing/" target="_blank" rel="noopener">Verified live</a></span></p></article>
+        <article class="feature"><h3>Search</h3><p>Relational-database search is listed up to 3 million posts. Experimental Bleve was retired in v11; advanced Elasticsearch is enterprise territory. Reviewers describe search as mediocre. <span class="src"><a href="https://github.com/mattermost/docs/blob/HEAD/source/product-overview/deprecated-features.rst" target="_blank" rel="noopener">Deprecations</a></span></p></article>
+        <article class="feature"><h3>Calls</h3><p>Native voice and screen sharing come through the Calls plugin. The official page lists 1:1 calls in Professional and group calling/screen share among multi-team features; current participant caps were not verified.</p></article>
+        <article class="feature"><h3>Automation surface</h3><p>700+ integrations, REST API, webhooks, slash commands, bots, plugins/marketplace, and a 2026 MCP Server listing. This is one of the platform's clearest strengths. <span class="src"><a href="https://mattermost.com/pricing/" target="_blank" rel="noopener">Verified live</a></span></p></article>
+        <article class="feature"><h3>Boards</h3><p>Focalboard-derived Kanban Boards became core in v7.11 and cannot be disabled. The standalone Focalboard project is community-maintained; the 2026 pricing page positions “work management” as Enterprise. <span class="src"><a href="https://docs.mattermost.com/developers/contribute/more-info/focalboard/mattermost-boards-setup-guide" target="_blank" rel="noopener">Docs</a></span></p></article>
+        <article class="feature"><h3>Playbooks</h3><p>Checklist-based workflows suit incidents and repeatable operations. Playbooks v2 arrived with v11, while Playbooks stopped working in Team Edition; Entry or paid licensing is required.</p></article>
+        <article class="feature"><h3>AI Copilot</h3><p>Bring-your-own and multi-LLM integration, multiple AI bots, thread/channel summaries, recommendations, and call summaries. The vendor's architecture is designed to keep data inside the chosen network/model boundary. <span class="src"><a href="https://mattermost.com/newsroom/press-releases/mattermost-adds-bring-your-own-llm-copilot/" target="_blank" rel="noopener">Mattermost</a></span></p></article>
+        <article class="feature"><h3>Identity & guests</h3><p>Guest accounts are channel-scoped; SAML can auto-assign a guest attribute. MFA, SAML/Entra/OpenID SSO, AD/LDAP sync, and ABAC appear across paid/Entry offerings—not Team Edition. <span class="src"><a href="https://docs.mattermost.com/administration-guide/onboard/guest-accounts" target="_blank" rel="noopener">Guest docs</a></span></p></article>
+        <article class="feature"><h3>Clients</h3><p>Web, Electron desktop apps for Windows/macOS/Linux, and iOS/Android apps. Review evidence consistently points to mobile push and slow sync as the experience risk.</p></article>
+        <article class="feature"><h3>Compliance controls</h3><p>Audit logs, compliance exports, e-discovery, reporting, retention policies, and enterprise mobility are commercial features. They are powerful, but they do not turn the platform into a community moderation suite.</p></article>
+      </div>
+      <div class="callout"><strong>What changed in the open-source story?</strong><p>The core server and webapp remained open source, and compiling/forking from source was not the target of the 2023 change. Mattermost-authored plugins—including Jira, Microsoft Calendar, Teams Meetings, Playbooks, and Channel Export—moved enterprise functionality under the Mattermost Source Available License. Source is public, but commercial production use of those enterprise portions requires a commercial license. <span class="src"><a href="https://github.com/mattermost/mattermost/blob/HEAD/docs/main/product-overview/faq-mattermost-source-available-license.mdx" target="_blank" rel="noopener">License FAQ</a></span></p></div>
+    </section>
+
+    <section class="chapter" id="pricing">
+      <div class="chapter-head"><span class="chapter-num">04</span><h2>Editions, limits & the licensing cliff</h2></div>
+      <p class="lead">The October 2025 v11 release split the free path in two. The official 2026 pricing page shows three paid plans but publishes no dollar amount for any of them.</p>
+      <div class="plan-grid">
+        <article class="plan recommended"><div class="tag">Best free feature set</div><h3>Entry</h3><p class="price">Free, commercial license</p><ul><li>Roughly 25–50 users</li><li>SSO: SAML, Entra ID, OpenID</li><li>ChatOps, Playbooks, Boards, AI agents, Calls</li><li>Enterprise Advanced capabilities with unpublished usage rate limits</li><li>In-place paid upgrade path</li></ul><div class="limit">Primary caveat: limits are real but not numerically published in sources found.</div></article>
+        <article class="plan"><div class="tag">Open-source hobby route</div><h3>Team Edition</h3><p class="price">Free, MIT-compiled license</p><ul><li>Up to 250 activated users, down from 1,000</li><li>Single Linux binary + PostgreSQL</li><li>No SSO</li><li>No GitLab SSO</li><li>No Playbooks on v11</li><li>Not positioned for government/sensitive workloads</li></ul><div class="limit">Designed for hobby, personal, and open-source use.</div></article>
+        <article class="plan"><div class="tag">Commercial route</div><h3>Paid tiers</h3><p class="price">Professional · Enterprise · Enterprise Advanced</p><ul><li>Official site: Contact Sales / Get Pricing / Request Quote</li><li>G2 and TrustRadius: Professional around $10/user/month</li><li>Enterprise custom priced</li><li>One conflicting source lists $3.25/$8.50 cloud prices</li><li>Nonprofit licensing continues</li></ul><div class="limit">Treat every third-party dollar figure as an estimate, not a quote.</div></article>
+      </div>
+      <p style="margin-top:18px">Mattermost also said it was considering special pricing for for-profit organizations under $10 million in annual operating budget; the research did not find published terms. <span class="src"><a href="https://forum.mattermost.com/t/mattermost-v11-changes-in-free-offerings/25126" target="_blank" rel="noopener">Official forum</a></span></p>
+      <div class="calc" id="costCalc">
+        <h3>Licensing-cliff planner</h3><p class="calc-sub">Illustrative—not an official quote. Uses the third-party ~$10/user/month Professional estimate plus a $12–24/month VPS range from the report.</p>
+        <div class="calc-grid"><div><label for="members">Community members</label><div class="range-row"><span>10</span><strong class="member-count" id="memberCount">50</strong><span>1,000</span></div><input id="members" type="range" min="10" max="1000" value="50" step="10"></div><div class="calc-output"><b id="monthlyCost">$12–24/mo</b><span id="costExplain">Potentially within Entry's stated 25–50-user target; infrastructure only.</span></div></div>
+        <p class="calc-note">Model: ≤50 members → Entry assumption; 51–250 → Team Edition assumption (no SSO/Playbooks) + VPS; >250 → $10 × members + VPS. Entry's exact cap and rate limits were not published, and paid pricing is sales-gated.</p>
+      </div>
+    </section>
+
+    <section class="chapter" id="hosting">
+      <div class="chapter-head"><span class="chapter-num">05</span><h2>Self-hosting reality</h2></div>
+      <p class="lead">Mattermost is unusually approachable for a serious self-hosted collaboration system: a Go binary, PostgreSQL, a reverse proxy, TLS, and file storage. “Approachable” still means you own reliability, security updates, backups, storage growth, and observability.</p>
+      <div class="fact-grid">
+        <div class="fact"><b>1 vCPU</b><span>Official guidance for up to 1,000 users</span></div>
+        <div class="fact"><b>2 GB</b><span>RAM guidance for up to 1,000 users</span></div>
+        <div class="fact"><b>10 GB+</b><span>Minimum disk guidance</span></div>
+        <div class="fact"><b>Postgres 14+</b><span>MySQL support ended in v11</span></div>
+      </div>
+      <p>For 1,000–2,000 users, the official guidance rises to 2 vCPU and 4 GB RAM. Hardware requirements are capacity guidance, not a guarantee: active concurrency, calls, integrations, search, file use, retention, and high availability can materially change the real need. <span class="src"><a href="https://docs.mattermost.com/deployment-guide/software-hardware-requirements" target="_blank" rel="noopener">Requirements</a></span></p>
+      <h3>Deployment choices</h3>
+      <ul class="dense-list"><li>Tarball binary and APT packages for Ubuntu/Debian; deployment guides also cover RHEL-family distributions.</li><li>Docker for compact deployments; Kubernetes operator for larger environments.</li><li>Air-gapped and disconnected, disrupted, intermittent, and low-bandwidth (DDIL) patterns at the high end.</li><li>Community ARM builds exist for Raspberry Pi and Graviton-class systems, but they are not the primary official distribution path. <span class="src"><a href="https://github.com/imbios/mattermost-enterprise-arm/blob/HEAD/README.md" target="_blank" rel="noopener">ARM project</a></span></li></ul>
+      <h3>Operational burden</h3>
+      <div class="stack">
+        <div class="stack-step"><b>Patch on a monthly or ESR cadence</b><p>v10.11 ESR receives 12 months of security patches. The right cadence depends on your chosen release train. <span class="src"><a href="https://github.com/mattermost/docs/blob/HEAD/source/product-overview/deprecated-features.rst" target="_blank" rel="noopener">Docs</a></span></p></div>
+        <div class="stack-step"><b>Back up two systems</b><p>Protect the PostgreSQL database and file-storage directory. Modern configuration lives in the database, reducing the old config.json churn complaint.</p></div>
+        <div class="stack-step"><b>Watch unlimited history become unlimited storage</b><p>Self-hosted free editions can retain unlimited history, but free data-retention policies are absent. Without an external lifecycle policy, the database grows indefinitely.</p></div>
+        <div class="stack-step"><b>Account for push routing</b><p>Self-hosted mobile notifications use Mattermost's hosted push notification service. It is convenient, but introduces a vendor dependency and privacy/design consideration.</p></div>
+        <div class="stack-step"><b>Test restores, not only backups</b><p>The research found positive air-gapped maintenance reviews, but no platform removes the need for recovery drills, monitoring, TLS renewal, and administrator ownership.</p></div>
+      </div>
+      <div class="callout"><strong>Cost range, carefully stated</strong><p>The report estimates a 2 vCPU/4 GB VPS at roughly $12–24/month and cites a separate 50-person comparison at $40/month, or $480/year. These are infrastructure planning ranges, not live quotes and not inclusive of administrator time, domains, object storage, email, backups, or commercial Mattermost licenses. <span class="src"><a href="https://saascompared.com/blog/mattermost-vs-slack-vs-teams-2026" target="_blank" rel="noopener">Comparison</a></span></p></div>
+    </section>
+
+    <section class="chapter" id="comparison">
+      <div class="chapter-head"><span class="chapter-num">06</span><h2>Against the field</h2></div>
+      <p class="lead">Mattermost does not win on universal polish. It wins when deployability and control outweigh ecosystem, consumer familiarity, or meeting quality.</p>
+      <div class="compare" role="table" aria-label="Mattermost alternatives comparison">
+        <div class="compare-row compare-head" role="row"><div>Product</div><div>Self-host</div><div>Free path</div><div>E2EE</div><div>Best trait</div><div>Main gap</div></div>
+        <div class="compare-row" role="row"><div class="product" data-label="Product">Mattermost</div><div data-label="Self-host">Yes</div><div data-label="Free path">Entry or ≤250 Team</div><div data-label="E2EE" class="lose">No native</div><div data-label="Best trait" class="win">Sovereignty / air-gap</div><div data-label="Main gap">Mobile + community tools</div></div>
+        <div class="compare-row" role="row"><div class="product" data-label="Product">Slack</div><div data-label="Self-host">No</div><div data-label="Free path">90-day history</div><div data-label="E2EE">No</div><div data-label="Best trait" class="win">UX + 2,600+ integrations</div><div data-label="Main gap">No self-host</div></div>
+        <div class="compare-row" role="row"><div class="product" data-label="Product">Microsoft Teams</div><div data-label="Self-host">No</div><div data-label="Free path">M365-bundled</div><div data-label="E2EE">No</div><div data-label="Best trait" class="win">Meetings + M365</div><div data-label="Main gap">Complexity</div></div>
+        <div class="compare-row" role="row"><div class="product" data-label="Product">Discord</div><div data-label="Self-host">No</div><div data-label="Free path">Generous</div><div data-label="E2EE">No</div><div data-label="Best trait" class="win">Community + voice</div><div data-label="Main gap">Compliance / ownership</div></div>
+        <div class="compare-row" role="row"><div class="product" data-label="Product">Rocket.Chat</div><div data-label="Self-host">Yes</div><div data-label="Free path">Freemium</div><div data-label="E2EE" class="win">Optional</div><div data-label="Best trait">Omnichannel</div><div data-label="Main gap">UX consistency</div></div>
+        <div class="compare-row" role="row"><div class="product" data-label="Product">Matrix / Element</div><div data-label="Self-host">Yes</div><div data-label="Free path">Yes</div><div data-label="E2EE" class="win">Native</div><div data-label="Best trait" class="win">Federation + E2EE</div><div data-label="Main gap">Operational complexity</div></div>
+        <div class="compare-row" role="row"><div class="product" data-label="Product">Zulip</div><div data-label="Self-host">Yes</div><div data-label="Free path">Yes</div><div data-label="E2EE">No</div><div data-label="Best trait" class="win">Topic-based discussion</div><div data-label="Main gap">Meeting ecosystem</div></div>
+      </div>
+      <p style="font-size:.78rem;color:var(--muted);margin-top:10px">Summary combines official and comparison-source findings; free-plan terms and prices can change. The official Mattermost price page was read October 8, 2026. <span class="src"><a href="https://sourceforge.net/software/compare/Matrix-vs-Mattermost-vs-Zulip/" target="_blank" rel="noopener">SourceForge</a></span> <span class="src"><a href="https://www.slant.co/versus/10600/12763/~rocket-chat_vs_mattermost" target="_blank" rel="noopener">Slant</a></span></p>
+      <h3>Who should win the decision</h3>
+      <div class="feature-band">
+        <article class="feature"><h3>Defense, government, regulated enterprise</h3><p><b>Mattermost.</b> Self-hosted, air-gapped, DDIL, auditability, and mission-partner architecture define its market position.</p></article>
+        <article class="feature"><h3>DevOps incident response</h3><p><b>Mattermost or Slack.</b> Mattermost emphasizes Playbooks, sovereign hosting, ChatOps, and operational “war rooms”; Slack counters with a larger app ecosystem.</p></article>
+        <article class="feature"><h3>General business</h3><p><b>Slack or Teams.</b> Slack for polish and integrations; Teams when Microsoft 365 economics and meetings dominate.</p></article>
+        <article class="feature"><h3>Open community</h3><p><b>Matrix/Element.</b> Native federation and E2EE fit community and cross-server identity better.</p></article>
+        <article class="feature"><h3>Technical long-form discussion</h3><p><b>Zulip.</b> Its topic model keeps parallel technical conversations legible.</p></article>
+        <article class="feature"><h3>Creator or casual community</h3><p><b>Discord.</b> Community-native roles, bots, voice, Stage-style events, familiarity, and zero self-hosting burden.</p></article>
+      </div>
+    </section>
+
+    <section class="chapter" id="community">
+      <div class="chapter-head"><span class="chapter-num">07</span><h2>Running a paid private community</h2></div>
+      <p class="lead">The entire flow is possible. None of the monetization is native. The decisive question is whether owning the infrastructure is worth building and maintaining the missing community layer.</p>
+      <h3>The workable architecture</h3>
+      <div class="stack">
+        <div class="stack-step"><b>Host Mattermost + PostgreSQL</b><p>A 2 vCPU/4 GB VPS is a sensible planning baseline from the report, even though official minimum guidance is lower.</p></div>
+        <div class="stack-step"><b>Choose Entry or Team Edition</b><p>Entry suits tens of members needing SSO, Playbooks, Calls, and AI features. Team Edition reaches 250 activated users but removes SSO and Playbooks.</p></div>
+        <div class="stack-step"><b>Collect payment outside Mattermost</b><p>Use a Stripe or PayPal checkout system. No native payment, subscription, or entitlement object exists inside Mattermost.</p></div>
+        <div class="stack-step"><b>Automate entitlement changes</b><p>A payment webhook can call n8n, Zapier, Pipedream, or custom code, which then uses the Mattermost REST API to create/deactivate a user and add/remove team or channel membership. The n8n Mattermost node supports user/channel operations. <span class="src"><a href="https://n8n.io/integrations/corsizio/and/mattermost/" target="_blank" rel="noopener">n8n</a></span></p></div>
+        <div class="stack-step"><b>Build the moderation bot</b><p>A bot account or outgoing webhook sends content to a chosen LLM/moderation service, then posts warnings or escalates through the REST API. Copilot validates the BYO-LLM pattern, but AI moderation itself is not a ready-made feature.</p></div>
+        <div class="stack-step"><b>Operate the lifecycle</b><p>Handle failed payments, grace periods, reinstatement, appeals, moderator audit trails, backups, mobile support, and license expansion. Those edge cases are the real product.</p></div>
+      </div>
+      <h3>Moderation capability</h3>
+      <ul class="dense-list"><li>Available: role-based permissions, channel moderation settings, channel-scoped guests, manual/system invites, custom user groups, message flagging and pinning, <code>/kick</code> and <code>/remove</code>, bot accounts, REST API, and <code>mmctl</code>.</li><li>Commercial/Enterprise territory: audit logs, compliance exports, retention policies, advanced access controls.</li><li>Missing: native automod, anti-spam, paid roles, entitlement sync, subscription status, community discovery, event ticketing, creator analytics, and documented paywalled-community templates.</li><li>Research found no documented Mattermost paid-community deployment. That is not proof none exists; it is a signal that ecosystem knowledge and integrations concentrate elsewhere.</li></ul>
+      <div class="callout"><strong>Recommendation by community size</strong><p><b>Tens of technical, privacy-driven members:</b> viable and potentially inexpensive. <b>Hundreds needing polished mobile experience or SSO:</b> increasingly awkward. <b>Mainstream creator community or serious scale:</b> choose Discord or a purpose-built paid-community platform; choose Matrix/Element when open federation and native E2EE matter more than monetization polish.</p></div>
+    </section>
+
+    <section class="chapter" id="security">
+      <div class="chapter-head"><span class="chapter-num">08</span><h2>Security, compliance & the E2EE gap</h2></div>
+      <p class="lead">Self-hosting makes data residency and infrastructure control concrete. It does not, by itself, make every deployment compliant—or provide native end-to-end encrypted messages.</p>
+      <div class="signal-grid">
+        <article class="signal good"><h3>Strong foundations</h3><ul><li>Customer-controlled deployment, including private cloud, air-gapped, and DDIL patterns.</li><li>TLS in transit, encryption at rest, MFA, SSO, LDAP, ABAC, audit logs, compliance export, e-discovery, and retention capabilities depending on tier.</li><li>Enterprise federation through Connected Workspaces; Matrix/XMPP interop paths exist.</li><li>Named deployments and customers include the US Air Force, US Department of Defense, European Parliament, NASA, Nasdaq, Samsung, and SAP.</li></ul></article>
+        <article class="signal bad"><h3>Important caveats</h3><ul><li>No native message E2EE in the core product today.</li><li>The Quarkslab E2EE plugin is third-party, channel-based, and does not encrypt file attachments. <span class="src"><a href="https://github.com/quarkslab/mattermost-plugin-e2ee" target="_blank" rel="noopener">Plugin</a></span></li><li>The Qrypt quantum-secure E2EE program is a development announcement, not evidence that the core platform now ships native E2EE.</li><li>Exact FedRAMP authorization and a SOC 2 Type II report could not be verified from primary sources during this research.</li></ul></article>
+      </div>
+      <h3>Compliance wording: what is safe to say</h3>
+      <p>A third-party summary describes Mattermost as configurable for HIPAA and FINRA environments, with SOC 2 Type I, GDPR, and CCPA positioning. Vendor material names FedRAMP, HIPAA, GDPR, CMMC, and NERC CIP. Another third-party comparison calls it FedRAMP authorized. Because the research did not locate a matching primary FedRAMP Marketplace listing or SOC 2 Type II report, exact certification/authorization status remains unconfirmed. HIPAA suitability depends on deployment controls and contractual posture; it is not a blanket product “certification.” <span class="src"><a href="https://manytools.com/review/mattermost/" target="_blank" rel="noopener">Third-party summary</a></span></p>
+      <h3>Federation options</h3>
+      <div class="feature-band">
+        <article class="feature"><h3>Connected Workspaces</h3><p>Enterprise federated collaboration across separate Mattermost deployments. The official pricing page lists federated communications in Enterprise.</p></article>
+        <article class="feature"><h3>Official Matrix bridge</h3><p>The Mattermost-maintained bridge supports Matrix interoperability. <span class="src"><a href="https://github.com/mattermost/mattermost-plugin-matrix-bridge" target="_blank" rel="noopener">GitHub</a></span></p></article>
+        <article class="feature"><h3>Community Matrix bridge</h3><p>A mautrix-go-based project says it brings Matrix federation to free Mattermost instances, with ghost users, DMs, and channels. <span class="src"><a href="https://github.com/hanthor/mattermost-matrix-bridge" target="_blank" rel="noopener">GitHub</a></span></p></article>
+        <article class="feature"><h3>Threat-model verdict</h3><p>If native E2EE is mandatory now, Matrix/Element has the cleaner architectural answer. Mattermost is stronger when controlled infrastructure and enterprise governance matter more.</p></article>
+      </div>
+    </section>
+
+    <section class="chapter" id="business">
+      <div class="chapter-head"><span class="chapter-num">09</span><h2>Business direction, 2024–2026</h2></div>
+      <p class="lead">The strategic story is not “Slack clone gets broader.” It is “mission-critical collaboration platform narrows toward defense, national security, and critical infrastructure.”</p>
+      <ul class="dense-list"><li><b>Financial posture:</b> roughly $70M raised, all major identified rounds from 2019; estimated 2024 revenue of $33.1M; estimated employee count around 156 in December 2024. Both company metrics are third-party estimates. <span class="src"><a href="https://getlatka.com/companies/mattermost" target="_blank" rel="noopener">Latka</a></span></li><li><b>June 2024:</b> Copilot launches with bring-your-own and self-hosted LLM support, explicitly emphasizing data control for critical infrastructure. <span class="src"><a href="https://www.globenewswire.com/news-release/2024/06/06/2894433/0/en/Mattermost-self-hosted-collaboration-platform-adds-Bring-Your-Own-LLM-to-enable-AI-accelerated-workflows-with-100-data-control-for-critical-infrastructure-enterprises.html" target="_blank" rel="noopener">Release</a></span></li><li><b>May 2025:</b> Mattermost and Qrypt announce a joint quantum-secure E2EE development program at TechNet Cyber.</li><li><b>October 2025:</b> v11 adds Entry, tightens Team Edition to 250 activated users, removes Team SSO and Playbooks, ends MySQL support, and retires Bleve.</li><li><b>March 2026:</b> Mattermost Japan KK is established, led by Shigeru Harasawa; “Mission Operations for Microsoft” targets allied Pacific defense and tactical-edge Azure/Azure Local scenarios. <span class="src"><a href="https://uk.advfn.com/stock-market/share-news/Mattermost-Expands-Commitment-to-Allied-Defense-of/98036286" target="_blank" rel="noopener">Release</a></span></li><li><b>2026 product language:</b> interactive AI bots, agent control plane, token accounting, MCP Server, multi-domain operations, DDIL, zero trust, and mission partner environments appear on the live official pricing page. <span class="src"><a href="https://mattermost.com/pricing/" target="_blank" rel="noopener">Verified live</a></span></li></ul>
+      <h3>Friction, not scandal</h3>
+      <p>The research surfaced no breach, acquisition, CEO change, or major scandal in 2024–2026. It did surface ecosystem friction: the 2023 source-available plugin licensing, v11's reduction of Team Edition capabilities, and GitLab's deprecation of the bundled Mattermost package. The reported GitLab package represented roughly 30% of the Omnibus package size. <span class="src"><a href="https://forum.mattermost.com/t/mattermost-v11-changes-in-free-offerings/25126" target="_blank" rel="noopener">Official forum</a></span></p>
+    </section>
+
+    <section class="chapter" id="questions">
+      <div class="chapter-head"><span class="chapter-num">10</span><h2>What remains unresolved</h2></div>
+      <p class="lead">These are not minor footnotes. Several materially change a buying decision and require direct confirmation from Mattermost or a current proof-of-concept.</p>
+      <div class="questions">
+        <div class="question"><span>OPEN</span><div><b>Current paid seat price</b><br>Official pricing is sales-gated. The ~$10/user/month Professional figure is third-party and conflicts with one lower 2026 comparison.</div></div>
+        <div class="question"><span>OPEN</span><div><b>Entry limits</b><br>The free Entry edition has usage rate limits, but the research did not find published numerical thresholds.</div></div>
+        <div class="question"><span>OPEN</span><div><b>Hosted cloud status</b><br>Current materials emphasize self-hosted/private cloud. The state and free limits of a Mattermost-hosted SaaS option were unclear.</div></div>
+        <div class="question"><span>OPEN</span><div><b>FedRAMP and SOC 2 Type II</b><br>Marketing and third-party claims exist; primary-source authorization/report evidence was not verified in this research.</div></div>
+        <div class="question"><span>OPEN</span><div><b>Calls capacity</b><br>Current group-call participant caps were not confirmed from primary documentation.</div></div>
+        <div class="question"><span>OPEN</span><div><b>Paid-community precedent</b><br>No documented deployment was found. Absence from this research is not evidence that none exists.</div></div>
+      </div>
+    </section>
+
+    <section class="chapter" id="sources">
+      <div class="chapter-head"><span class="chapter-num">S</span><h2>Selected source ledger</h2></div>
+      <p class="lead">Every external link below was carried from the completed research report. Official sources lead; third-party estimates and reviews remain labeled.</p>
+      <div class="source-list">
+        <div class="source-item"><a href="https://mattermost.com/pricing/" target="_blank" rel="noopener">Mattermost pricing</a><span>Official · verified live October 8, 2026</span></div>
+        <div class="source-item"><a href="https://forum.mattermost.com/t/mattermost-v11-changes-in-free-offerings/25126" target="_blank" rel="noopener">v11 free-offering changes</a><span>Official forum · Entry and Team Edition</span></div>
+        <div class="source-item"><a href="https://github.com/mattermost/mattermost/blob/HEAD/docs/main/product-overview/editions-and-offerings.mdx" target="_blank" rel="noopener">Editions & offerings</a><span>Official documentation source</span></div>
+        <div class="source-item"><a href="https://github.com/mattermost/mattermost/blob/HEAD/docs/main/product-overview/faq-mattermost-source-available-license.mdx" target="_blank" rel="noopener">Source-available license FAQ</a><span>Official documentation source</span></div>
+        <div class="source-item"><a href="https://github.com/mattermost/docs/blob/HEAD/source/product-overview/deprecated-features.rst" target="_blank" rel="noopener">Deprecated features</a><span>Official docs · v11 removals</span></div>
+        <div class="source-item"><a href="https://docs.mattermost.com/deployment-guide/software-hardware-requirements" target="_blank" rel="noopener">Software & hardware requirements</a><span>Official deployment guide</span></div>
+        <div class="source-item"><a href="https://docs.mattermost.com/deployment-guide/server/preparations.html" target="_blank" rel="noopener">Server preparation</a><span>Official deployment guide</span></div>
+        <div class="source-item"><a href="https://docs.mattermost.com/administration-guide/onboard/guest-accounts" target="_blank" rel="noopener">Guest accounts</a><span>Official administration guide</span></div>
+        <div class="source-item"><a href="https://mattermost.com/newsroom/press-releases/mattermost-adds-bring-your-own-llm-copilot/" target="_blank" rel="noopener">BYO-LLM Copilot launch</a><span>Official newsroom · June 2024</span></div>
+        <div class="source-item"><a href="https://www.g2.com/products/mattermost/pricing" target="_blank" rel="noopener">G2 pricing</a><span>Third-party · updated April 30, 2026</span></div>
+        <div class="source-item"><a href="https://www.trustradius.com/products/mattermost/reviews/all" target="_blank" rel="noopener">TrustRadius reviews</a><span>Third-party user reviews</span></div>
+        <div class="source-item"><a href="https://justuseapp.com/en/app/1257222717/mattermost/reviews" target="_blank" rel="noopener">iOS app reviews</a><span>Third-party mobile review aggregation</span></div>
+        <div class="source-item"><a href="https://saascompared.com/blog/mattermost-vs-slack-vs-teams-2026" target="_blank" rel="noopener">2026 Slack/Teams comparison</a><span>Third-party · contains conflicting price estimates</span></div>
+        <div class="source-item"><a href="https://sourceforge.net/software/compare/Matrix-vs-Mattermost-vs-Zulip/" target="_blank" rel="noopener">Matrix/Mattermost/Zulip comparison</a><span>Third-party</span></div>
+        <div class="source-item"><a href="https://www.slant.co/versus/10600/12763/~rocket-chat_vs_mattermost" target="_blank" rel="noopener">Rocket.Chat comparison</a><span>Third-party</span></div>
+        <div class="source-item"><a href="https://github.com/quarkslab/mattermost-plugin-e2ee" target="_blank" rel="noopener">Quarkslab E2EE plugin</a><span>Third-party implementation</span></div>
+        <div class="source-item"><a href="https://github.com/mattermost/mattermost-plugin-matrix-bridge" target="_blank" rel="noopener">Official Matrix bridge</a><span>Mattermost GitHub</span></div>
+        <div class="source-item"><a href="https://github.com/hanthor/mattermost-matrix-bridge" target="_blank" rel="noopener">Community Matrix bridge</a><span>Third-party implementation</span></div>
+        <div class="source-item"><a href="https://uk.advfn.com/stock-market/share-news/Mattermost-Expands-Commitment-to-Allied-Defense-of/98036286" target="_blank" rel="noopener">Japan + Microsoft defense expansion</a><span>Press release mirror · March 2026</span></div>
+        <div class="source-item"><a href="https://politics.einnews.com/pr_news/810822605/mattermost-and-qrypt-announce-joint-development-program-for-quantum-secure-end-to-end-encryption-collaboration-platform" target="_blank" rel="noopener">Mattermost + Qrypt program</a><span>Press release · May 2025</span></div>
+        <div class="source-item"><a href="https://getlatka.com/companies/mattermost" target="_blank" rel="noopener">Revenue & employee estimates</a><span>Third-party estimates</span></div>
+        <div class="source-item"><a href="https://siliconangle.com/2019/06/19/y-combinator-leads-50m-round-open-source-slack-rival-mattermost/" target="_blank" rel="noopener">$50M Series B</a><span>News coverage · June 2019</span></div>
+        <div class="source-item"><a href="https://siliconangle.com/2019/02/05/slack-rival-mattermost-lands-20m-grow-devops-focused-collaboration-platform/" target="_blank" rel="noopener">$20M Series A</a><span>News coverage · February 2019</span></div>
+        <div class="source-item"><a href="https://manytools.com/review/mattermost/" target="_blank" rel="noopener">Compliance posture summary</a><span>Third-party · primary verification caveats apply</span></div>
+      </div>
+      <p class="stamp">Research snapshot: October 8, 2026. Official pricing and feature packaging can change. Values are presented with the same caveats carried by the source report.</p>
+    </section>
+  </main>
+</div>
+<script>
+(function(){
+  var slider=document.getElementById('members');
+  var count=document.getElementById('memberCount');
+  var cost=document.getElementById('monthlyCost');
+  var explain=document.getElementById('costExplain');
+  function money(n){return '$'+n.toLocaleString('en-US');}
+  function updateCost(){
+    var n=Number(slider.value); count.textContent=n.toLocaleString('en-US');
+    if(n<=50){cost.textContent='$12–24/mo';explain.textContent="Potentially within Entry's stated 25–50-user target; infrastructure only.";}
+    else if(n<=250){cost.textContent='$12–24/mo';explain.textContent='Potentially within Team Edition’s 250-user cap; no SSO or Playbooks, infrastructure only.';}
+    else{cost.textContent=money(n*10+12)+'–'+money(n*10+24)+'/mo';explain.textContent='Illustrative Professional licensing at ~$10/user/month plus VPS. Official price requires a sales quote.';}
+  }
+  slider.addEventListener('input',updateCost);updateCost();
+  var jump=document.getElementById('jumpSelect');jump.addEventListener('change',function(){if(this.value){document.getElementById(this.value).scrollIntoView({behavior:'smooth'});this.value='';}});
+  var links=[].slice.call(document.querySelectorAll('.rail nav a'));var chapters=links.map(function(a){return document.querySelector(a.getAttribute('href'));});
+  if('IntersectionObserver' in window){var obs=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting){links.forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id);});}});},{rootMargin:'-10% 0px -75% 0px'});chapters.forEach(function(c){if(c)obs.observe(c);});}
+})();
+</script>
+<script>
+(function(){
+  var buttons=document.getElementById('smButtons');
+  var panel=document.getElementById('smPanel');
+  var signedIn=document.getElementById('smSignedIn');
+  var title=document.getElementById('smTitle');
+  var sub=document.getElementById('smSub');
+  var form=document.getElementById('smForm');
+  var email=document.getElementById('smEmail');
+  var password=document.getElementById('smPassword');
+  var pwHint=document.getElementById('smPwHint');
+  var showPw=document.getElementById('smShowPw');
+  var age=document.getElementById('smAge');
+  var terms=document.getElementById('smTerms');
+  var termsBtn=document.getElementById('smTermsBtn');
+  var termsBox=document.getElementById('smTermsBox');
+  var status=document.getElementById('smStatus');
+  var error=document.getElementById('smError');
+  var submit=document.getElementById('smSubmit');
+  var switchBtn=document.getElementById('smSwitch');
+  var helper=document.getElementById('smHelper');
+  var signedEmail=document.getElementById('smSignedEmail');
+  var mode='login';
+  function verified(){return age.checked&&terms.checked;}
+  function submitLabel(){return mode==='signup'?'Create account':'Log in';}
+  function refresh(){
+    var v=verified();
+    submit.disabled=!v;
+    submit.textContent=submitLabel();
+    status.textContent=v?('Verified \u2014 the '+submitLabel()+' button is unlocked.'):('Check both boxes to unlock the '+submitLabel()+' button.');
+    status.classList.toggle('unlocked',v);
+  }
+  function applyMode(){
+    title.textContent=mode==='login'?'Welcome back':'Create your account';
+    sub.textContent=mode==='login'
+      ?'Enter your email and password, verify you\u2019re 18+ and agree to the terms, and the Log in button unlocks.'
+      :'Pick an email and a password with 8 or more characters, then verify you\u2019re 18+ and agree to the terms to unlock Create account.';
+    pwHint.textContent=mode==='signup'?'\u00B7 8+ characters':'';
+    password.setAttribute('autocomplete',mode==='signup'?'new-password':'current-password');
+    switchBtn.textContent=mode==='login'?'Sign up':'Log in';
+    helper.textContent=mode==='login'?'No account yet? Tap Sign up to open the sign up form.':'Already have an account? Tap Log in to go back.';
+    refresh();
+  }
+  function openForm(m){
+    mode=m;error.hidden=true;
+    buttons.hidden=true;signedIn.hidden=true;panel.hidden=false;
+    document.getElementById('smOpenLogin').setAttribute('aria-expanded','true');
+    document.getElementById('smOpenSignup').setAttribute('aria-expanded','true');
+    applyMode();email.focus();
+  }
+  function closeForm(){
+    panel.hidden=true;buttons.hidden=false;error.hidden=true;
+    document.getElementById('smOpenLogin').setAttribute('aria-expanded','false');
+    document.getElementById('smOpenSignup').setAttribute('aria-expanded','false');
+  }
+  function showError(msg){error.textContent=msg;error.hidden=false;}
+  document.getElementById('smOpenLogin').addEventListener('click',function(){openForm('login');});
+  document.getElementById('smOpenSignup').addEventListener('click',function(){openForm('signup');});
+  document.getElementById('smClose').addEventListener('click',closeForm);
+  switchBtn.addEventListener('click',function(){mode=mode==='login'?'signup':'login';error.hidden=true;applyMode();});
+  showPw.addEventListener('click',function(){
+    var show=password.type==='password';
+    password.type=show?'text':'password';
+    showPw.textContent=show?'Hide':'Show';
+    showPw.setAttribute('aria-label',show?'Hide password':'Show password');
+  });
+  termsBtn.addEventListener('click',function(){
+    var open=termsBox.hidden;
+    termsBox.hidden=!open;
+    termsBtn.setAttribute('aria-expanded',String(open));
+  });
+  age.addEventListener('change',refresh);
+  terms.addEventListener('change',refresh);
+  form.addEventListener('submit',function(e){
+    e.preventDefault();error.hidden=true;
+    if(!verified()){showError('Confirm you are 18 or older and agree to the Terms & Conditions to unlock the button.');return;}
+    if(!email.value.trim()){showError('Enter your email.');return;}
+    if(mode==='signup'&&password.value.length<8){showError('Password needs at least 8 characters.');return;}
+    if(mode==='login'&&!password.value){showError('Enter your password.');return;}
+    signedEmail.textContent=email.value.trim();
+    panel.hidden=true;signedIn.hidden=false;
+  });
+  document.getElementById('smLogout').addEventListener('click',function(){
+    signedIn.hidden=true;buttons.hidden=false;
+    email.value='';password.value='';password.type='password';showPw.textContent='Show';
+    age.checked=false;terms.checked=false;termsBox.hidden=true;termsBtn.setAttribute('aria-expanded','false');
+    mode='login';error.hidden=true;applyMode();
+  });
+  applyMode();
+})();
+</script>
+</body>
+</html>
