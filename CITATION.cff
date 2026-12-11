@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use mattermost-deep-dive-space, please cite it as below."
+type: software
+title: mattermost-deep-dive-space
+version: 0.1.0
+date-released: 2026-12-10
+abstract: "Backup snapshot of the Muse space &#x27;Mattermost Deep-Dive&#x27; (slug mattermost-deep-dive), saved Dec 10 2026."
+authors:
+  - name: MuseAiBot
+    affiliation: Muse AI
+repository-code: "https://github.com/MuseAiBot/mattermost-deep-dive-space"
+url: "https://museaibot.github.io/mattermost-deep-dive-space/"
+license: MIT
+keywords:
+  - museaiagent
+  - museaiagentic
+  - museaiagents
+  - museaibymeta
+  - museaichat
+  - museaicodes
+  - museaimeta
+  - museaimodel
