@@ -1,5 +1,7 @@
 # Mattermost Deep-Dive
 
+![mattermost-deep-dive-space](assets/hero.svg)
+
 Backup snapshot of the Muse space **Mattermost Deep-Dive** (slug `mattermost-deep-dive`), saved Dec 10 2026 in case the space is lost.
 
 This is a backup snapshot, not the live space. The live space remains in Muse under slug `mattermost-deep-dive`.
